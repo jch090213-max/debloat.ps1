@@ -10,6 +10,23 @@ if (-not $isAdmin) {
 
 Add-Type -AssemblyName PresentationFramework
 
+# ---- RAM cleaner (empties working sets, flushes modified pages, purges the standby list) ----
+if (-not ([System.Management.Automation.PSTypeName]'MemCleaner').Type) {
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class MemCleaner {
+    [DllImport("ntdll.dll")] static extern int RtlAdjustPrivilege(int privilege, bool enable, bool currentThread, out bool wasEnabled);
+    [DllImport("ntdll.dll")] static extern int NtSetSystemInformation(int infoClass, ref int info, int length);
+    public static int Run(int command) {
+        bool old;
+        RtlAdjustPrivilege(13, true, false, out old);
+        return NtSetSystemInformation(80, ref command, 4);
+    }
+}
+'@
+}
+
 # ---- Helpers ----
 function Set-Reg($p, $n, $v, $t = "DWord") {
     if (-not (Test-Path $p)) { New-Item $p -Force | Out-Null }
@@ -24,14 +41,16 @@ function Svc($n, $mode) {
 }
 $pol = "HKLM:\SOFTWARE\Policies\Microsoft\Windows"
 $adv = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"
+$sysprof = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile"
 
-# ---- Tweak list: T Category Name {Apply} {Undo}  (E = essential, A = advanced) ----
+# ---- Tweak list: T Category Name {Apply} {Undo}
+#      E = essential, S = safe services/tasks, C = services only if you don't use them, A = advanced ----
 $Tweaks = @()
 function T($cat, $name, [scriptblock]$apply, [scriptblock]$undo) {
     $script:Tweaks += [pscustomobject]@{ Cat = $cat; Name = $name; Apply = $apply; Undo = $undo; Box = $null }
 }
 
-# Essential
+# ======== Essential ========
 T E "Activity History - Disable" {
     "EnableActivityFeed", "PublishUserActivities", "UploadUserActivities" | % { Set-Reg "$pol\System" $_ 0 }
 } {
@@ -54,7 +73,7 @@ T E "Location Tracking - Disable" {
 } {
     Set-Reg "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location" Value "Allow" String
 }
-T E "Telemetry - Disable" {
+T E "Telemetry - Disable (sends usage data to Microsoft)" {
     Set-Reg "$pol\DataCollection" AllowTelemetry 0
     Svc DiagTrack Disabled; Svc dmwappushservice Disabled
 } {
@@ -69,7 +88,47 @@ T E "Windows Platform Binary Table (WPBT) - Disable" {
     Set-Reg "HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager" DisableWpbtExecution 0
 }
 
-# Advanced
+# ======== Services & background tasks (every item says what it turns off) ========
+function SvcT($cat, $svc, $label, $default) {
+    T $cat $label ([scriptblock]::Create("Svc '$svc' Disabled")) ([scriptblock]::Create("Svc '$svc' $default"))
+}
+
+# Safe: nothing most PCs use. Undo restores the Windows default.
+SvcT S Fax "Fax Service - faxing, nobody uses it" Manual
+SvcT S MapsBroker "Downloaded Maps Manager - offline maps" Automatic
+SvcT S RetailDemo "Retail Demo Service - store display demo mode" Manual
+SvcT S WMPNetworkSvc "Media Player Network Sharing - streaming media to other devices" Manual
+SvcT S WerSvc "Windows Error Reporting - sends crash reports to Microsoft" Manual
+SvcT S lfsvc "Geolocation Service - lets apps know your location" Manual
+SvcT S PhoneSvc "Phone Service - Phone Link calling features" Manual
+SvcT S WalletService "Wallet Service - Microsoft Wallet payments" Manual
+SvcT S SEMgrSvc "Payments and NFC Manager - tap-to-pay hardware" Manual
+SvcT S wisvc "Windows Insider Service - Insider preview builds" Manual
+SvcT S WpcMonSvc "Parental Controls - Microsoft Family monitoring" Manual
+
+$Tasks = @(
+    @("\Microsoft\Windows\Application Experience\", "Microsoft Compatibility Appraiser"),
+    @("\Microsoft\Windows\Application Experience\", "ProgramDataUpdater"),
+    @("\Microsoft\Windows\Customer Experience Improvement Program\", "Consolidator"),
+    @("\Microsoft\Windows\Customer Experience Improvement Program\", "UsbCeip"),
+    @("\Microsoft\Windows\Windows Error Reporting\", "QueueReporting")
+)
+function Set-Tasks($on) {
+    foreach ($t in $Tasks) {
+        $x = Get-ScheduledTask -TaskPath $t[0] -TaskName $t[1] -ErrorAction SilentlyContinue
+        if ($x) { if ($on) { Enable-ScheduledTask -InputObject $x | Out-Null } else { Disable-ScheduledTask -InputObject $x | Out-Null } }
+    }
+}
+T S "Telemetry Scheduled Tasks - compatibility appraiser and customer experience data collection" { Set-Tasks $false } { Set-Tasks $true }
+
+# Caution: fine for many people, but breaks something if you use it.
+SvcT C Spooler "Print Spooler - printing (ONLY if you never print)" Automatic
+SvcT C SysMain "SysMain / Superfetch - preloads apps into RAM (ONLY on SSD PCs)" Automatic
+SvcT C TabletInputService "Touch Keyboard & Handwriting - on-screen keyboard (ONLY if no touchscreen)" Manual
+SvcT C TermService "Remote Desktop Services - connecting in remotely (ONLY if you never use it)" Manual
+SvcT C SCardSvr "Smart Card - smart card readers (ONLY if you don't use any)" Manual
+
+# ======== Advanced ========
 T A "Background Apps - Disable" {
     Set-Reg "HKCU:\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications" GlobalUserDisabled 1
     Set-Reg "HKCU:\Software\Microsoft\Windows\CurrentVersion\Search" BackgroundAppGlobalToggle 0
@@ -124,7 +183,40 @@ T A "Windows AI - Disable" {
     Del-Reg "$pol\WindowsCopilot" TurnOffWindowsCopilot
     Del-Reg "$pol\WindowsAI" DisableAIDataAnalysis
 }
-T A "Windows Search Indexing - Disable" { Svc WSearch Disabled } { Svc WSearch Automatic; Start-Service WSearch }
+T A "Windows Search Indexing - Disable (file search gets slower)" { Svc WSearch Disabled } { Svc WSearch Automatic; Start-Service WSearch }
+T A "Gaming Priority Tweaks - Enable (CPU/GPU priority for games, no network throttling)" {
+    Set-Reg $sysprof NetworkThrottlingIndex 0xffffffff
+    Set-Reg $sysprof SystemResponsiveness 0
+    Set-Reg "$sysprof\Tasks\Games" "GPU Priority" 8
+    Set-Reg "$sysprof\Tasks\Games" "Priority" 6
+    Set-Reg "$sysprof\Tasks\Games" "Scheduling Category" "High" String
+    Set-Reg "$sysprof\Tasks\Games" "SFIO Priority" "High" String
+} {
+    Set-Reg $sysprof NetworkThrottlingIndex 10
+    Set-Reg $sysprof SystemResponsiveness 20
+    Set-Reg "$sysprof\Tasks\Games" "Priority" 2
+    Set-Reg "$sysprof\Tasks\Games" "Scheduling Category" "Medium" String
+    Set-Reg "$sysprof\Tasks\Games" "SFIO Priority" "Normal" String
+}
+T A "Hardware-Accelerated GPU Scheduling - Enable (needs a supported GPU and driver)" {
+    Set-Reg "HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers" HwSchMode 2
+} {
+    Del-Reg "HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers" HwSchMode
+}
+T A "Power Throttling - Disable (desktops only)" {
+    Set-Reg "HKLM:\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling" PowerThrottlingOff 1
+} {
+    Del-Reg "HKLM:\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling" PowerThrottlingOff
+}
+
+# Tweaks the one-click Max Performance button applies
+$MaxSet = @(
+    "Background Apps - Disable",
+    "Visual Effects - Set to Best Performance",
+    "Gaming Priority Tweaks - Enable (CPU/GPU priority for games, no network throttling)",
+    "Hardware-Accelerated GPU Scheduling - Enable (needs a supported GPU and driver)",
+    "Power Throttling - Disable (desktops only)"
+)
 
 # ---- Preference toggles: P "Name" @(path,name,onValue,offValue[,type]) ... ----
 $Prefs = @()
@@ -160,26 +252,28 @@ function Set-Pref($p, $on) {
 # ---- GUI ----
 $xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        Title="Gaming PC Debloater" Width="1000" Height="780" WindowStartupLocation="CenterScreen"
+        Title="Gaming PC Debloater" Width="1050" Height="820" WindowStartupLocation="CenterScreen"
         Background="#0F1626" Foreground="#E6EAF2">
   <Grid Margin="12">
     <Grid.RowDefinitions>
       <RowDefinition Height="*"/><RowDefinition Height="150"/><RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
     <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+      <ColumnDefinition Width="1.2*"/><ColumnDefinition Width="*"/>
     </Grid.ColumnDefinitions>
     <ScrollViewer Grid.Row="0" Grid.Column="0" VerticalScrollBarVisibility="Auto"><StackPanel Name="TweakPanel"/></ScrollViewer>
     <ScrollViewer Grid.Row="0" Grid.Column="1" VerticalScrollBarVisibility="Auto"><StackPanel Name="PrefPanel" Margin="16,0,0,0"/></ScrollViewer>
     <TextBox Name="LogBox" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,8,0,8" IsReadOnly="True" TextWrapping="Wrap"
              VerticalScrollBarVisibility="Auto" FontFamily="Consolas" Background="#0A0F1C" Foreground="#9FE8A8"/>
-    <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Orientation="Horizontal">
-      <Button Name="BtnRun" Content="Run Tweaks" Padding="14,6" Margin="0,0,8,0"/>
-      <Button Name="BtnUndo" Content="Undo Selected Tweaks" Padding="14,6" Margin="0,0,8,0"/>
-      <Button Name="BtnEss" Content="Select Essential" Padding="14,6" Margin="0,0,8,0"/>
-      <Button Name="BtnClear" Content="Clear" Padding="14,6" Margin="0,0,8,0"/>
-      <Button Name="BtnExplorer" Content="Restart Explorer" Padding="14,6"/>
-    </StackPanel>
+    <WrapPanel Grid.Row="2" Grid.ColumnSpan="2">
+      <Button Name="BtnRun" Content="Run Tweaks" Padding="14,6" Margin="0,0,8,6"/>
+      <Button Name="BtnUndo" Content="Undo Selected Tweaks" Padding="14,6" Margin="0,0,8,6"/>
+      <Button Name="BtnEss" Content="Select Essential" Padding="14,6" Margin="0,0,8,6"/>
+      <Button Name="BtnSvc" Content="Select Safe Services" Padding="14,6" Margin="0,0,8,6"/>
+      <Button Name="BtnClear" Content="Clear" Padding="14,6" Margin="0,0,8,6"/>
+      <Button Name="BtnStartup" Content="Startup Apps" Padding="14,6" Margin="0,0,8,6"/>
+      <Button Name="BtnExplorer" Content="Restart Explorer" Padding="14,6" Margin="0,0,8,6"/>
+    </WrapPanel>
   </Grid>
 </Window>
 '@
@@ -200,15 +294,63 @@ function Add-Btn($panel, $text, [scriptblock]$click) {
     $b.Content = $text; $b.Margin = "0,3,0,3"; $b.Padding = "6,5"
     $b.Add_Click($click); $panel.Children.Add($b) | Out-Null
 }
+function Confirm($text, $title) {
+    ([Windows.MessageBox]::Show($text, $title, "YesNo", "Warning")) -eq "Yes"
+}
+function New-Restore {
+    Log "Creating restore point..."
+    try { Checkpoint-Computer -Description "Debloater" -RestorePointType MODIFY_SETTINGS; Log "Restore point created." }
+    catch { Log "No restore point (System Protection off, or one was made in the last 24h). Continuing." }
+}
+function Clean-Ram {
+    try {
+        $before = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory
+        $res = 0
+        foreach ($c in 2, 3, 4) { $res = [MemCleaner]::Run($c) }
+        Start-Sleep -Seconds 1
+        $after = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory
+        if ($res -ne 0) { Log "RAM clean returned status $res (some steps may have been refused)." }
+        Log ("RAM cleaned: free memory {0:N0} MB -> {1:N0} MB. Windows refills its cache over time, so this helps most right before launching a game." -f ($before / 1KB), ($after / 1KB))
+    } catch { Log "RAM clean failed: $($_.Exception.Message)" }
+}
+function Enable-Ultimate {
+    try {
+        $o = powercfg -duplicatescheme e9a42b02-d5df-448d-aa00-03f14749eb61 | Out-String
+        if ($o -match '([0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})') { powercfg /setactive $Matches[1]; Log "Ultimate Performance plan active." }
+        else { Log "Could not create the Ultimate Performance plan on this PC." }
+    } catch { Log "Failed: $($_.Exception.Message)" }
+}
 
-foreach ($cat in "E", "A") {
-    Add-Header $tp $(if ($cat -eq "E") { "Essential Tweaks" } else { "Advanced Tweaks - CAUTION" })
+$heads = [ordered]@{
+    E = "Essential Tweaks"
+    S = "Services & Background Tasks - Safe to Disable"
+    C = "Services - Only If You Don't Use Them (CAUTION)"
+    A = "Advanced Tweaks - CAUTION"
+}
+foreach ($cat in $heads.Keys) {
+    Add-Header $tp $heads[$cat]
     foreach ($t in ($Tweaks | ? Cat -eq $cat)) {
         $cb = New-Object Windows.Controls.CheckBox
         $cb.Content = $t.Name; $cb.Margin = "0,3,0,3"
         $t.Box = $cb; $tp.Children.Add($cb) | Out-Null
     }
 }
+
+Add-Header $pp "One-Click Performance"
+Add-Btn $pp "MAX PERFORMANCE MODE" {
+    $msg = "Max Performance Mode will:`n`n- Switch to the Ultimate Performance power plan (skipped on laptops)`n- Turn on Game Mode`n- Set Windows visual effects to best performance`n- Turn off background apps and power throttling`n- Apply gaming CPU/GPU/network priority tweaks and GPU scheduling`n- Clean RAM`n`nA restore point is created first. Continue?"
+    if (-not (Confirm $msg "Max Performance Mode")) { return }
+    New-Restore
+    foreach ($t in ($Tweaks | ? { $_.Name -in $MaxSet })) {
+        Log "Applying: $($t.Name)"
+        try { & $t.Apply } catch { Log "  Failed: $($_.Exception.Message)" }
+    }
+    try { Set-Pref ($Prefs | ? { $_.N -eq "Game Mode" }) $true; Log "Game Mode on." } catch { Log "Game Mode failed: $($_.Exception.Message)" }
+    if (Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue) { Log "Laptop detected: skipping the Ultimate Performance plan." } else { Enable-Ultimate }
+    Clean-Ram
+    Log "Max Performance Mode done. Restart your PC for everything to take effect."
+}
+Add-Btn $pp "Clean RAM Now" { Clean-Ram }
 
 Add-Header $pp "Customize Preferences (applied instantly)"
 foreach ($p in $Prefs) {
@@ -224,23 +366,14 @@ foreach ($p in $Prefs) {
 }
 
 Add-Header $pp "Performance Plans - NOT FOR LAPTOPS"
-Add-Btn $pp "Ultimate Performance Profile - Enable" {
-    try {
-        $o = powercfg -duplicatescheme e9a42b02-d5df-448d-aa00-03f14749eb61 | Out-String
-        if ($o -match '([0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})') { powercfg /setactive $Matches[1]; Log "Ultimate Performance plan active." }
-        else { Log "Could not create the Ultimate Performance plan on this PC." }
-    } catch { Log "Failed: $($_.Exception.Message)" }
-}
-Add-Btn $pp "Back to Balanced Power Plan" {
-    powercfg /setactive 381b4222-f694-41f0-9685-ff5bb260df2e; Log "Balanced plan active."
-}
+Add-Btn $pp "Ultimate Performance Profile - Enable" { Enable-Ultimate }
+Add-Btn $pp "Back to Balanced Power Plan" { powercfg /setactive 381b4222-f694-41f0-9685-ff5bb260df2e; Log "Balanced plan active." }
 
 $win.FindName("BtnRun").Add_Click({
     $sel = @($Tweaks | ? { $_.Box.IsChecked })
     if (-not $sel) { Log "Nothing selected."; return }
-    Log "Creating restore point..."
-    try { Checkpoint-Computer -Description "Debloater" -RestorePointType MODIFY_SETTINGS; Log "Restore point created." }
-    catch { Log "No restore point (System Protection off, or one was made in the last 24h). Continuing." }
+    if (-not (Confirm "Apply $($sel.Count) selected tweak(s)? A restore point is created first." "Run Tweaks")) { return }
+    New-Restore
     foreach ($t in $sel) {
         Log "Applying: $($t.Name)"
         try { & $t.Apply } catch { Log "  Failed: $($_.Exception.Message)" }
@@ -258,8 +391,10 @@ $win.FindName("BtnUndo").Add_Click({
     Log "Finished. Restart your PC for everything to take effect."
 })
 $win.FindName("BtnEss").Add_Click({ $Tweaks | ? { $_.Cat -eq "E" -and $_.Name -notmatch "Disk Cleanup" } | % { $_.Box.IsChecked = $true } })
+$win.FindName("BtnSvc").Add_Click({ $Tweaks | ? { $_.Cat -eq "S" } | % { $_.Box.IsChecked = $true } })
 $win.FindName("BtnClear").Add_Click({ $Tweaks | % { $_.Box.IsChecked = $false } })
+$win.FindName("BtnStartup").Add_Click({ Start-Process "ms-settings:startupapps" })
 $win.FindName("BtnExplorer").Add_Click({ Stop-Process -Name explorer -Force; Log "Explorer restarted." })
 
-Log "Ready. Tick tweaks on the left and press Run Tweaks. A restore point is created first."
+Log "Ready. Tick tweaks on the left and press Run Tweaks, or use MAX PERFORMANCE MODE on the right. A restore point is created first."
 $win.ShowDialog() | Out-Null
