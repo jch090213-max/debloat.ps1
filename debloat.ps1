@@ -1,4 +1,4 @@
-$ScriptUrl = "https://raw.githubusercontent.com/heloo123/debloater/main/debloat.ps1"
+$ScriptUrl = "https://raw.githubusercontent.com/jch090213-max/debloat.ps1/main/debloat.ps1"
 
 # Self-elevate to Administrator
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
