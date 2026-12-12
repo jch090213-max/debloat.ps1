@@ -1,4 +1,5 @@
 $ScriptUrl = "https://raw.githubusercontent.com/jch090213-max/debloat.ps1/main/debloat.ps1"
+$DefaultTheme = "Midnight Blue"   # Midnight Blue, Pure Black, Light, Hacker Green, Purple Haze, Crimson
 $ErrorActionPreference = "Stop"
 
 # ---- Self-elevate to Administrator ----
@@ -249,11 +250,52 @@ function Set-Pref($p, $on) {
     }
 }
 
-# ---- GUI ----
+# ---- Themes for this tool's window (Bg window, Fg text, Accent headers/borders, Btn buttons, Log log box) ----
+$Themes = [ordered]@{
+    "Midnight Blue" = @{ Bg = "#0F1626"; Fg = "#E6EAF2"; Accent = "#5CB3FF"; Btn = "#1B2A47"; BtnHover = "#27406B"; LogBg = "#0A0F1C"; LogFg = "#9FE8A8" }
+    "Pure Black"    = @{ Bg = "#000000"; Fg = "#F2F2F2"; Accent = "#FFFFFF"; Btn = "#1A1A1A"; BtnHover = "#333333"; LogBg = "#0A0A0A"; LogFg = "#CCCCCC" }
+    "Light"         = @{ Bg = "#F3F5F9"; Fg = "#1B1F2A"; Accent = "#0A63C9"; Btn = "#E1E6F0"; BtnHover = "#CCD6EA"; LogBg = "#FFFFFF"; LogFg = "#1B5E20" }
+    "Hacker Green"  = @{ Bg = "#050A05"; Fg = "#C8FFC8"; Accent = "#00FF66"; Btn = "#0E2A12"; BtnHover = "#164A1F"; LogBg = "#020502"; LogFg = "#00FF66" }
+    "Purple Haze"   = @{ Bg = "#171028"; Fg = "#EDE6FF"; Accent = "#B388FF"; Btn = "#2A1F4A"; BtnHover = "#41306E"; LogBg = "#0F0A1C"; LogFg = "#D1B8FF" }
+    "Crimson"       = @{ Bg = "#1A0D0F"; Fg = "#F5E6E8"; Accent = "#FF4D5E"; Btn = "#341A1E"; BtnHover = "#512A31"; LogBg = "#100708"; LogFg = "#FFB3BB" }
+}
+
+# ---- GUI (all colours come from the brushes in Window.Resources, so themes switch live) ----
 $xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Gaming PC Debloater" Width="1050" Height="820" WindowStartupLocation="CenterScreen"
-        Background="#0F1626" Foreground="#E6EAF2">
+        Background="{DynamicResource BgBrush}" Foreground="{DynamicResource FgBrush}">
+  <Window.Resources>
+    <SolidColorBrush x:Key="BgBrush" Color="#0F1626"/>
+    <SolidColorBrush x:Key="FgBrush" Color="#E6EAF2"/>
+    <SolidColorBrush x:Key="AccentBrush" Color="#5CB3FF"/>
+    <SolidColorBrush x:Key="BtnBrush" Color="#1B2A47"/>
+    <SolidColorBrush x:Key="BtnHoverBrush" Color="#27406B"/>
+    <SolidColorBrush x:Key="LogBgBrush" Color="#0A0F1C"/>
+    <SolidColorBrush x:Key="LogFgBrush" Color="#9FE8A8"/>
+    <Style TargetType="Button">
+      <Setter Property="Background" Value="{DynamicResource BtnBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource FgBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource BtnHoverBrush}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
   <Grid Margin="12">
     <Grid.RowDefinitions>
       <RowDefinition Height="*"/><RowDefinition Height="150"/><RowDefinition Height="Auto"/>
@@ -264,7 +306,8 @@ $xaml = @'
     <ScrollViewer Grid.Row="0" Grid.Column="0" VerticalScrollBarVisibility="Auto"><StackPanel Name="TweakPanel"/></ScrollViewer>
     <ScrollViewer Grid.Row="0" Grid.Column="1" VerticalScrollBarVisibility="Auto"><StackPanel Name="PrefPanel" Margin="16,0,0,0"/></ScrollViewer>
     <TextBox Name="LogBox" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,8,0,8" IsReadOnly="True" TextWrapping="Wrap"
-             VerticalScrollBarVisibility="Auto" FontFamily="Consolas" Background="#0A0F1C" Foreground="#9FE8A8"/>
+             VerticalScrollBarVisibility="Auto" FontFamily="Consolas"
+             Background="{DynamicResource LogBgBrush}" Foreground="{DynamicResource LogFgBrush}" BorderBrush="{DynamicResource AccentBrush}"/>
     <WrapPanel Grid.Row="2" Grid.ColumnSpan="2">
       <Button Name="BtnRun" Content="Run Tweaks" Padding="14,6" Margin="0,0,8,6"/>
       <Button Name="BtnUndo" Content="Undo Selected Tweaks" Padding="14,6" Margin="0,0,8,6"/>
@@ -279,14 +322,29 @@ $xaml = @'
 '@
 $win = [Windows.Markup.XamlReader]::Parse($xaml)
 $tp = $win.FindName("TweakPanel"); $pp = $win.FindName("PrefPanel"); $LogBox = $win.FindName("LogBox")
+$ColorBoxes = @{}
+$script:Syncing = $false
 
 function Log($m) {
     $LogBox.AppendText("$m`r`n"); $LogBox.ScrollToEnd()
     $win.Dispatcher.Invoke([Action] {}, [Windows.Threading.DispatcherPriority]::Background)
 }
+function Set-Theme($name, [switch]$quiet) {
+    $t = $Themes[$name]
+    if (-not $t) { return }
+    $conv = New-Object Windows.Media.BrushConverter
+    foreach ($k in "Bg", "Fg", "Accent", "Btn", "BtnHover", "LogBg", "LogFg") {
+        $win.Resources["${k}Brush"] = $conv.ConvertFromString($t[$k])
+    }
+    $script:Syncing = $true
+    foreach ($k in $ColorBoxes.Keys) { $ColorBoxes[$k].Text = $t[$k] }
+    $script:Syncing = $false
+    if (-not $quiet) { Log "Theme: $name" }
+}
 function Add-Header($panel, $text) {
     $tb = New-Object Windows.Controls.TextBlock
-    $tb.Text = $text; $tb.FontSize = 15; $tb.Foreground = "#5CB3FF"; $tb.Margin = "0,10,0,4"
+    $tb.Text = $text; $tb.FontSize = 15; $tb.Margin = "0,10,0,4"
+    $tb.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty, "AccentBrush")
     $panel.Children.Add($tb) | Out-Null
 }
 function Add-Btn($panel, $text, [scriptblock]$click) {
@@ -334,6 +392,58 @@ foreach ($cat in $heads.Keys) {
         $cb.Content = $t.Name; $cb.Margin = "0,3,0,3"
         $t.Box = $cb; $tp.Children.Add($cb) | Out-Null
     }
+}
+
+Add-Header $pp "Theme (this tool's look, resets each launch)"
+$themeRow = New-Object Windows.Controls.WrapPanel
+foreach ($n in $Themes.Keys) {
+    $b = New-Object Windows.Controls.Button
+    $b.Content = $n; $b.Tag = $n; $b.Margin = "0,3,6,3"; $b.Padding = "8,4"
+    $b.Add_Click({ param($s, $e) Set-Theme $s.Tag })
+    $themeRow.Children.Add($b) | Out-Null
+}
+$pp.Children.Add($themeRow) | Out-Null
+
+# ---- Custom colour editor: type a hex code (#FF8800) or a colour name (Orange); it applies as you type ----
+Add-Header $pp "Custom Colors (hex like #FF8800, or a name like Orange)"
+$ColorLabels = [ordered]@{
+    Bg = "Window background"; Fg = "Text"; Accent = "Headers & borders"; Btn = "Buttons"
+    BtnHover = "Button hover"; LogBg = "Log background"; LogFg = "Log text"
+}
+foreach ($k in $ColorLabels.Keys) {
+    $row = New-Object Windows.Controls.StackPanel
+    $row.Orientation = "Horizontal"; $row.Margin = "0,2,0,2"
+
+    $lbl = New-Object Windows.Controls.TextBlock
+    $lbl.Text = $ColorLabels[$k]; $lbl.Width = 140; $lbl.VerticalAlignment = "Center"
+
+    $sw = New-Object Windows.Controls.Border
+    $sw.Width = 20; $sw.Height = 20; $sw.Margin = "0,0,8,0"; $sw.BorderThickness = "1"; $sw.BorderBrush = "#888888"
+    $sw.SetResourceReference([Windows.Controls.Border]::BackgroundProperty, "${k}Brush")
+
+    $tb = New-Object Windows.Controls.TextBox
+    $tb.Width = 100; $tb.Tag = $k
+    $tb.SetResourceReference([Windows.Controls.TextBox]::BackgroundProperty, "BtnBrush")
+    $tb.SetResourceReference([Windows.Controls.TextBox]::ForegroundProperty, "FgBrush")
+    $tb.SetResourceReference([Windows.Controls.TextBox]::BorderBrushProperty, "AccentBrush")
+    $tb.SetResourceReference([Windows.Controls.TextBox]::CaretBrushProperty, "FgBrush")
+    $tb.Add_TextChanged({
+        param($s, $e)
+        if ($script:Syncing) { return }
+        try {
+            $b = (New-Object Windows.Media.BrushConverter).ConvertFromString($s.Text.Trim())
+            if ($b) { $win.Resources["$($s.Tag)Brush"] = $b }
+        } catch { }   # ignore half-typed codes
+    })
+    $ColorBoxes[$k] = $tb
+
+    $row.Children.Add($lbl) | Out-Null; $row.Children.Add($sw) | Out-Null; $row.Children.Add($tb) | Out-Null
+    $pp.Children.Add($row) | Out-Null
+}
+Add-Btn $pp "Copy My Colors (to keep them)" {
+    $parts = foreach ($k in $ColorLabels.Keys) { "$k = `"$($ColorBoxes[$k].Text.Trim())`"" }
+    [Windows.Clipboard]::SetText("    `"My Theme`" = @{ " + ($parts -join "; ") + " }")
+    Log "Copied. Paste that line into the `$Themes list in debloat.ps1 on GitHub to keep your colors."
 }
 
 Add-Header $pp "One-Click Performance"
@@ -396,5 +506,6 @@ $win.FindName("BtnClear").Add_Click({ $Tweaks | % { $_.Box.IsChecked = $false } 
 $win.FindName("BtnStartup").Add_Click({ Start-Process "ms-settings:startupapps" })
 $win.FindName("BtnExplorer").Add_Click({ Stop-Process -Name explorer -Force; Log "Explorer restarted." })
 
+Set-Theme $DefaultTheme -quiet
 Log "Ready. Tick tweaks on the left and press Run Tweaks, or use MAX PERFORMANCE MODE on the right. A restore point is created first."
 $win.ShowDialog() | Out-Null
