@@ -905,3 +905,31 @@ Update-Stats
 $timer.Start()
 Log "Ready. Pick tweaks, or use Recommended / Gaming Preset, then press Run Selected. A restore point is created first."
 $win.ShowDialog() | Out-Null
+
+Add-Btn $pp "O&O ShutUp10++ - Run" {
+    try {
+        $folder = Join-Path $env:LOCALAPPDATA "GamingPCDebloater\Tools"
+        $exe = Join-Path $folder "OOSU10.exe"
+
+        if (-not (Test-Path $exe)) {
+            Log "Downloading O&O ShutUp10++..."
+            New-Item -ItemType Directory -Path $folder -Force | Out-Null
+
+            Invoke-WebRequest `
+                -Uri "https://dl5.oo-software.com/files/ooshutup10/OOSU10.exe" `
+                -OutFile $exe -UseBasicParsing
+        }
+
+        $sig = Get-AuthenticodeSignature -FilePath $exe
+        if ($sig.Status -ne "Valid") {
+            Remove-Item $exe -Force
+            throw "Executable signature validation failed."
+        }
+
+        Start-Process -FilePath $exe
+        Log "O&O ShutUp10++ launched successfully."
+    }
+    catch {
+        Log "O&O ShutUp10++ failed: $($_.Exception.Message)"
+    }
+}
