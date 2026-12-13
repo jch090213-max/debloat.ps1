@@ -210,13 +210,46 @@ T A "Power Throttling - Disable (desktops only)" {
     Del-Reg "HKLM:\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling" PowerThrottlingOff
 }
 
+T A "Game DVR / Background Recording - Disable (Game Bar capture off, Xbox services untouched)" {
+    Set-Reg "HKCU:\System\GameConfigStore" GameDVR_Enabled 0
+    Set-Reg "HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR" AppCaptureEnabled 0
+    Set-Reg "$pol\GameDVR" AllowGameDVR 0
+} {
+    Set-Reg "HKCU:\System\GameConfigStore" GameDVR_Enabled 1
+    Set-Reg "HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR" AppCaptureEnabled 1
+    Del-Reg "$pol\GameDVR" AllowGameDVR
+}
+T A "Network Latency (Nagle's Algorithm) - Disable" {
+    Get-ChildItem "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces" | % {
+        Set-Reg $_.PSPath TcpAckFrequency 1
+        Set-Reg $_.PSPath TCPNoDelay 1
+    }
+} {
+    Get-ChildItem "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces" | % {
+        Del-Reg $_.PSPath TcpAckFrequency
+        Del-Reg $_.PSPath TCPNoDelay
+    }
+}
+T A "CPU Power Tuning - Full Speed, No Core Parking (desktops only, CPU runs hotter)" {
+    Enable-Ultimate; Tune-Cpu
+} {
+    powercfg /setactive 381b4222-f694-41f0-9685-ff5bb260df2e
+}
+T A "Memory Integrity / VBS - Disable (LOWERS SECURITY, small FPS gain, needs restart)" {
+    Set-Reg "HKLM:\SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity" Enabled 0
+} {
+    Set-Reg "HKLM:\SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity" Enabled 1
+}
+
 # Tweaks the one-click Max Performance button applies
 $MaxSet = @(
     "Background Apps - Disable",
     "Visual Effects - Set to Best Performance",
     "Gaming Priority Tweaks - Enable (CPU/GPU priority for games, no network throttling)",
     "Hardware-Accelerated GPU Scheduling - Enable (needs a supported GPU and driver)",
-    "Power Throttling - Disable (desktops only)"
+    "Power Throttling - Disable (desktops only)",
+    "Game DVR / Background Recording - Disable (Game Bar capture off, Xbox services untouched)",
+    "Network Latency (Nagle's Algorithm) - Disable"
 )
 
 # ---- Preference toggles: P "Name" @(path,name,onValue,offValue[,type]) ... ----
@@ -379,6 +412,41 @@ function Enable-Ultimate {
     } catch { Log "Failed: $($_.Exception.Message)" }
 }
 
+# Keeps the CPU at full speed with no core parking on the ACTIVE plan (Balanced is never touched)
+function Tune-Cpu {
+    $c = "SCHEME_CURRENT"
+    powercfg /setacvalueindex $c SUB_PROCESSOR PROCTHROTTLEMIN 100
+    powercfg /setacvalueindex $c SUB_PROCESSOR PROCTHROTTLEMAX 100
+    powercfg /setacvalueindex $c SUB_PROCESSOR CPMINCORES 100
+    powercfg /setacvalueindex $c SUB_PROCESSOR PERFBOOSTMODE 2
+    powercfg /setacvalueindex $c SUB_PCIEXPRESS ASPM 0
+    powercfg /setacvalueindex $c 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 0
+    powercfg /setactive $c
+    Log "CPU tuned: full clock speed, no core parking, PCIe and USB power saving off."
+}
+
+# Game Boost: closes known background apps and pauses services until restart. Nothing is changed permanently.
+$BoostProcs = "OneDrive", "Teams", "ms-teams", "Widgets", "WidgetService", "YourPhone", "PhoneExperienceHost", "Cortana", "Skype", "SkypeApp", "SkypeBackgroundHost", "AdobeIPCBroker", "CCXProcess", "CCLibrary", "AdobeUpdateService"
+$BoostSvcs = "WSearch", "SysMain", "DiagTrack", "WerSvc", "MapsBroker"
+$script:BoostStopped = @()
+function Get-BoostTargets {
+    [pscustomobject]@{
+        Procs = @(Get-Process -Name $BoostProcs -ErrorAction SilentlyContinue)
+        Svcs  = @(Get-Service -Name $BoostSvcs -ErrorAction SilentlyContinue | ? Status -eq "Running")
+    }
+}
+function Start-GameBoost {
+    $t = Get-BoostTargets
+    foreach ($p in $t.Procs) { try { Stop-Process -Id $p.Id -Force; Log "Closed app: $($p.ProcessName)" } catch { } }
+    foreach ($s in $t.Svcs) { try { Stop-Service $s.Name -Force; $script:BoostStopped += $s.Name; Log "Paused service: $($s.DisplayName)" } catch { } }
+    Log "Game Boost: closed $($t.Procs.Count) app process(es), paused $($t.Svcs.Count) service(s). Nothing was changed permanently."
+}
+function Stop-GameBoost {
+    foreach ($n in $script:BoostStopped) { try { Start-Service $n; Log "Resumed service: $n" } catch { } }
+    $script:BoostStopped = @()
+    Log "Game Boost ended. Closed apps (OneDrive etc.) come back when you sign out or restart."
+}
+
 $heads = [ordered]@{
     E = "Essential Tweaks"
     S = "Services & Background Tasks - Safe to Disable"
@@ -448,7 +516,7 @@ Add-Btn $pp "Copy My Colors (to keep them)" {
 
 Add-Header $pp "One-Click Performance"
 Add-Btn $pp "MAX PERFORMANCE MODE" {
-    $msg = "Max Performance Mode will:`n`n- Switch to the Ultimate Performance power plan (skipped on laptops)`n- Turn on Game Mode`n- Set Windows visual effects to best performance`n- Turn off background apps and power throttling`n- Apply gaming CPU/GPU/network priority tweaks and GPU scheduling`n- Clean RAM`n`nA restore point is created first. Continue?"
+    $msg = "Max Performance Mode will:`n`n- Switch to the Ultimate Performance power plan (skipped on laptops)`n- Turn on Game Mode`n- Set Windows visual effects to best performance`n- Turn off background apps and power throttling`n- Apply gaming CPU/GPU/network priority tweaks and GPU scheduling`n- Turn off Game Bar background recording and network delay (Nagle)`n- Keep the CPU at full speed with no core parking (desktops only; runs hotter)`n- Close known background apps (OneDrive, Teams, Widgets, etc.) and pause search indexing, Superfetch and telemetry until you restart`n- Clean RAM`n`nSave your work first. A restore point is created first. Continue?"
     if (-not (Confirm $msg "Max Performance Mode")) { return }
     New-Restore
     foreach ($t in ($Tweaks | ? { $_.Name -in $MaxSet })) {
@@ -456,11 +524,20 @@ Add-Btn $pp "MAX PERFORMANCE MODE" {
         try { & $t.Apply } catch { Log "  Failed: $($_.Exception.Message)" }
     }
     try { Set-Pref ($Prefs | ? { $_.N -eq "Game Mode" }) $true; Log "Game Mode on." } catch { Log "Game Mode failed: $($_.Exception.Message)" }
-    if (Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue) { Log "Laptop detected: skipping the Ultimate Performance plan." } else { Enable-Ultimate }
+    if (Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue) { Log "Laptop detected: skipping the Ultimate Performance plan." } else { Enable-Ultimate; Tune-Cpu }
+    Start-GameBoost
     Clean-Ram
-    Log "Max Performance Mode done. Restart your PC for everything to take effect."
+    Log "Max Performance Mode done. Restart your PC for the permanent tweaks to take effect. Press End Game Boost to resume paused services."
 }
 Add-Btn $pp "Clean RAM Now" { Clean-Ram }
+Add-Btn $pp "Game Boost - Close Background Apps & Pause Services" {
+    $t = Get-BoostTargets
+    if (-not $t.Procs -and -not $t.Svcs) { Log "Game Boost: nothing to close right now."; return }
+    $list = (@($t.Procs | % { "App: $($_.ProcessName)" } | Select-Object -Unique) + @($t.Svcs | % { "Service: $($_.DisplayName)" })) -join "`n"
+    if (-not (Confirm "Game Boost will close these and pause the services until you restart or press End Game Boost. Save your work first.`n`n$list`n`nContinue?" "Game Boost")) { return }
+    Start-GameBoost
+}
+Add-Btn $pp "End Game Boost - Resume Paused Services" { Stop-GameBoost }
 
 Add-Header $pp "Customize Preferences (applied instantly)"
 foreach ($p in $Prefs) {
