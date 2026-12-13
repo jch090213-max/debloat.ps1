@@ -1,4 +1,4 @@
-
+﻿
 Clear-Host
 
 Write-Host ""
@@ -15,15 +15,14 @@ Write-Host ""
 
 Start-Sleep -Seconds 2
 
-
-$ScriptUrl = "https://raw.githubusercontent.com/jch090213-max/debloat.ps1/main/debloat.ps1"
 $DefaultTheme = "Midnight Blue"   # Midnight Blue, Pure Black, Light, Hacker Green, Purple Haze, Crimson
 $ErrorActionPreference = "Stop"
 
 # ---- Self-elevate to Administrator ----
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdmin) {
-    Start-Process powershell -Verb RunAs -ArgumentList "-NoProfile -NoExit -ExecutionPolicy Bypass -Command `"irm $ScriptUrl | iex`""
+    if (-not $PSCommandPath) { throw "Run the saved debloat.ps1 file locally." }
+    Start-Process powershell -Verb RunAs -ArgumentList ('-NoProfile -File "{0}"' -f $PSCommandPath)
     return
 }
 
@@ -786,6 +785,35 @@ Add-ActionCard $UI.PanelPerf "Power plans - not for laptops" "Ultimate Performan
 )
 
 # ---- Preferences page (instant switches) ----
+Add-ActionCard $UI.PanelPrefs "O&O ShutUp10++" "Review Windows privacy settings in O&O. The first launch downloads the portable tool from O&O Software. No settings are applied automatically." @(
+    @{ Text = "Open O&O ShutUp10++"; Primary = $true; Click = {
+    try {
+        $folder = Join-Path $env:LOCALAPPDATA "GamingPCDebloater\Tools"
+        $exe = Join-Path $folder "OOSU10.exe"
+
+        if (-not (Test-Path $exe)) {
+            Log "Downloading O&O ShutUp10++..."
+            New-Item -ItemType Directory -Path $folder -Force | Out-Null
+
+            Invoke-WebRequest `
+                -Uri "https://dl5.oo-software.com/files/ooshutup10/OOSU10.exe" `
+                -OutFile $exe -UseBasicParsing
+        }
+
+        $sig = Get-AuthenticodeSignature -FilePath $exe
+        if ($sig.Status -ne "Valid" -or $sig.SignerCertificate.GetNameInfo("SimpleName", $false) -ne "O&O Software GmbH") {
+            Remove-Item $exe -Force
+            throw "Executable signature validation failed."
+        }
+
+        Start-Process -FilePath $exe -ErrorAction Stop
+        Log "O&O ShutUp10++ launched successfully."
+    }
+    catch {
+        Log "O&O ShutUp10++ failed: $($_.Exception.Message)"
+    }
+} }
+)
 Add-Note $UI.PanelPrefs "These apply the moment you flip them. Some (file extensions, hidden files, taskbar) need Restart Explorer to show."
 foreach ($p in $Prefs) {
     $card = New-Card
@@ -923,31 +951,3 @@ Update-Stats
 $timer.Start()
 Log "Ready. Pick tweaks, or use Recommended / Gaming Preset, then press Run Selected. A restore point is created first."
 $win.ShowDialog() | Out-Null
-
-Add-Btn $pp "O&O ShutUp10++ - Run" {
-    try {
-        $folder = Join-Path $env:LOCALAPPDATA "GamingPCDebloater\Tools"
-        $exe = Join-Path $folder "OOSU10.exe"
-
-        if (-not (Test-Path $exe)) {
-            Log "Downloading O&O ShutUp10++..."
-            New-Item -ItemType Directory -Path $folder -Force | Out-Null
-
-            Invoke-WebRequest `
-                -Uri "https://dl5.oo-software.com/files/ooshutup10/OOSU10.exe" `
-                -OutFile $exe -UseBasicParsing
-        }
-
-        $sig = Get-AuthenticodeSignature -FilePath $exe
-        if ($sig.Status -ne "Valid") {
-            Remove-Item $exe -Force
-            throw "Executable signature validation failed."
-        }
-
-        Start-Process -FilePath $exe
-        Log "O&O ShutUp10++ launched successfully."
-    }
-    catch {
-        Log "O&O ShutUp10++ failed: $($_.Exception.Message)"
-    }
-}
