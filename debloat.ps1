@@ -833,7 +833,208 @@ $UI.Only.Add_Click({ Apply-Filter })
 $UI.Search.Add_TextChanged({ Apply-Filter })
 
 # ---- Performance page ----
-Add-Note $UI.PanelPerf "One-click tools for gaming. Laptops: skip the Ultimate Performance and CPU options, they drain the battery and run hot."
+# Session-only app review. Never stop services, game clients or security tools here.
+$sessionApps = @{
+    chrome="Google Chrome"; msedge="Microsoft Edge"; brave="Brave"; firefox="Firefox"
+    opera="Opera"; vivaldi="Vivaldi"; Spotify="Spotify"; Discord="Discord"; DiscordPTB="Discord PTB"
+    Slack="Slack"; Teams="Teams"; "ms-teams"="Microsoft Teams"; Zoom="Zoom"; Telegram="Telegram"
+    WhatsApp="WhatsApp"; Skype="Skype"; PhoneExperienceHost="Phone Link"
+    Clipchamp="Clipchamp"; Canva="Canva"; Figma="Figma"; Notion="Notion"
+    "Adobe Premiere Pro"="Premiere Pro"; Photoshop="Photoshop"; vlc="VLC"
+    "wallpaper32"="Wallpaper Engine"; "wallpaper64"="Wallpaper Engine"; Lively="Lively Wallpaper"
+}
+$sessionIdLocal = [Diagnostics.Process]::GetCurrentProcess().SessionId
+$review = @{ Rows=@(); Busy=$false; Baseline=$null; Sample=$null; Delay=0 }
+function Get-SessionSnapshot {
+    $all = @(Get-Process -ErrorAction Stop)
+    $rows = foreach ($proc in $all) {
+        try {
+            if (!$sessionApps.ContainsKey($proc.ProcessName) -or $proc.SessionId -ne $sessionIdLocal) {continue}
+            $started = $proc.StartTime.Ticks
+            [pscustomobject]@{
+                Id=$proc.Id; Key="$($proc.Id)/$started"; Name=$proc.ProcessName
+                Cpu=$proc.TotalProcessorTime.TotalSeconds; Bytes=$proc.WorkingSet64
+                Window=($proc.MainWindowHandle -ne [IntPtr]::Zero)
+            }
+        } catch { continue }
+    }
+    [pscustomobject]@{ Total=$all.Count; Rows=@($rows); Stamp=[Diagnostics.Stopwatch]::GetTimestamp() }
+}
+function Get-SessionGroups($first,$last) {
+    $seconds = [Math]::Max(0.001, ($last.Stamp-$first.Stamp)/[double][Diagnostics.Stopwatch]::Frequency)
+    $old = @{}
+    foreach ($item in $first.Rows) { $old[$item.Key] = $item.Cpu }
+    foreach ($group in ($last.Rows | Group-Object Name)) {
+        $delta=0.0; $bytes=0L
+        foreach ($item in $group.Group) {
+            if ($old.ContainsKey($item.Key)) { $delta += [Math]::Max(0.0, [double]($item.Cpu - $old[$item.Key])) }
+            $bytes += $item.Bytes
+        }
+        [pscustomobject]@{
+            Label=$sessionApps[$group.Name]; Count=$group.Count
+            Cpu=[Math]::Round(100*$delta/$seconds/[Environment]::ProcessorCount,1)
+            MB=[Math]::Round($bytes/1MB)
+            Members=@($group.Group); Windows=@($group.Group | Where-Object Window)
+        }
+    }
+}
+function Show-SessionResult($first,$last) {
+    $sessionList.Children.Clear()
+    $review.Rows=@(Get-SessionGroups $first $last | Sort-Object Cpu,MB -Descending)
+    $summary="$($last.Total) total processes   /   $($review.Rows.Count) supported apps"
+    if ($null -ne $review.Baseline) {
+        $summary+="   /   $($review.Baseline) before → $($last.Total) now"
+        $review.Baseline=$null
+    }
+    $sessionStatus.Text=$summary
+    foreach ($entry in $review.Rows) {
+        $box=New-Object Windows.Controls.CheckBox
+        $box.Margin="0,6,0,6"
+        $box.IsEnabled=$true
+        $label=("{0}    ·    {1:N1}% CPU    ·    {2:N0} MB    ·    {3} processes" -f $entry.Label,$entry.Cpu,$entry.MB,$entry.Count)
+        if ($entry.Count -eq 1) { $label=$label.Replace("1 processes","1 process") }; if (!$entry.Windows.Count) { $label+="    ·    Priority only" }
+        $box.Content=New-Label $label
+        $box.Add_Click({ Update-SessionButtons })
+        $entry | Add-Member -NotePropertyName Box -NotePropertyValue $box
+        [void]$sessionList.Children.Add($box)
+    }
+    if (!$review.Rows.Count) { Add-Note $sessionList "No supported apps found. Games, launchers and system processes are excluded." }
+    Log $summary
+}
+function Update-SessionButtons {
+    $scanBtn.IsEnabled=!$review.Busy
+    $picked=@($review.Rows | Where-Object { $_.Box.IsChecked -and $_.Windows.Count -gt 0 })
+    $closeBtn.IsEnabled=(!$review.Busy -and $picked.Count -gt 0)
+    $closeBtn.Content="Close selected apps ($($picked.Count))"
+    $closeBtn.Opacity=if ($closeBtn.IsEnabled) {1} else {.5}
+    $lowerBtn.IsEnabled=(!$review.Busy -and @($review.Rows | Where-Object { $_.Box.IsChecked }).Count -gt 0)
+    $restoreBtn.Content="Restore priority ($($priorityChanges.Count))"
+    $restoreBtn.IsEnabled=($priorityChanges.Count -gt 0)
+    foreach ($button in $lowerBtn,$restoreBtn) { $button.Opacity=if ($button.IsEnabled) {1} else {.5} }
+    $sessionList.IsEnabled=!$review.Busy
+}
+function Start-SessionScan([int]$waitSeconds=0) {
+    $review.Busy=$true
+    Update-SessionButtons
+    $review.Sample=$null
+    try {
+        if ($waitSeconds -gt 0) {
+            $sessionStatus.Text="Waiting for apps to exit…"
+            $sampleTimer.Interval=[TimeSpan]::FromSeconds($waitSeconds)
+        } else {
+            $sessionStatus.Text="Sampling CPU use for two seconds…"
+            $review.Sample=Get-SessionSnapshot
+            $sampleTimer.Interval=[TimeSpan]::FromSeconds(2)
+        }
+        $sampleTimer.Start()
+    } catch { $review.Busy=$false; $sessionStatus.Text="Scan failed. Try again."; Update-SessionButtons }
+}
+$sampleTimer=New-Object Windows.Threading.DispatcherTimer
+$sampleTimer.Add_Tick({
+    $sampleTimer.Stop()
+    if ($null -eq $review.Sample) { Start-SessionScan; return }
+    try { Show-SessionResult $review.Sample (Get-SessionSnapshot) }
+    catch { $sessionStatus.Text="Scan failed. Try again."; Log $_.Exception.Message }
+    finally { $review.Busy=$false; Update-SessionButtons }
+})
+function Request-SessionClose {
+    if ($review.Busy) {return}
+    $chosen=@($review.Rows | Where-Object { $_.Box.IsChecked -and $_.Windows.Count -gt 0 })
+    if (!$chosen.Count) {return}
+    $names=($chosen.Label -join ", ")
+    if (!(Confirm "Request a normal close for $names? Save work first. Calls, playback, downloads and browser tabs may be interrupted. Apps may stay in the tray. No forced exits." "Close selected apps")) {return}
+    $review.Baseline=@(Get-Process).Count
+    foreach ($app in $chosen) {
+        foreach ($item in $app.Windows) {
+            try {
+                $target=Get-Process -Id $item.Id -ErrorAction Stop
+                if ($target.SessionId -ne $sessionIdLocal -or $target.ProcessName -ne $item.Name -or "$($target.Id)/$($target.StartTime.Ticks)" -ne $item.Key) {continue}
+                if ($target.CloseMainWindow()) {Log "Close requested for $($app.Label)."} else { Log "$($app.Label) stayed open." }
+            } catch { Log "Could not reach $($app.Label). It may have already exited." }
+        }
+    }
+    Start-SessionScan 4
+}
+$sessionCard=New-Card
+$sessionStack=New-Object Windows.Controls.StackPanel
+$sessionCard.Child=$sessionStack
+[void]$UI.PanelPerf.Children.Add($sessionCard)
+$sessionHeading=New-Label "Gaming session"
+$sessionHeading.FontSize=19; $sessionHeading.FontWeight="Bold"; $sessionHeading.Margin="0,0,0,4"
+[void]$sessionStack.Children.Add($sessionHeading)
+Add-Note $sessionStack "Scan browsers, chat, media and creative apps. Start with high CPU use. Leave voice chat unchecked if you need it. No services are changed. Minimize JCH to pause its hardware polling."
+$sessionStatus=New-Label "Ready to scan   /   No apps selected"
+$sessionStatus.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty,"AccentBrush")
+$sessionStatus.FontWeight="SemiBold"; $sessionStatus.Margin="0,4,0,8"
+[void]$sessionStack.Children.Add($sessionStatus)
+$sessionList=New-Object Windows.Controls.StackPanel
+[void]$sessionStack.Children.Add($sessionList)
+$sessionButtons=New-Object Windows.Controls.WrapPanel
+$sessionButtons.Margin="0,8,0,4"
+[void]$sessionStack.Children.Add($sessionButtons)
+$scanBtn=New-Object Windows.Controls.Button
+$scanBtn.Content="Scan apps"; $scanBtn.Style=$win.FindResource("Primary")
+$scanBtn.Add_Click({ Start-SessionScan })
+$closeBtn=New-Object Windows.Controls.Button
+$closeBtn.Margin="8,0,0,0"; $closeBtn.Add_Click({ Request-SessionClose })
+[void]$sessionButtons.Children.Add($scanBtn); [void]$sessionButtons.Children.Add($closeBtn)
+$priorityChanges=@{}
+function Find-SessionProcess($item) {
+    $target=Get-Process -Id $item.Id -ErrorAction Stop
+    if ($target.SessionId -eq $sessionIdLocal -and $target.ProcessName -eq $item.Name -and $sessionApps.ContainsKey($item.Name) -and "$($target.Id)/$($target.StartTime.Ticks)" -eq $item.Key) {return $target}
+}
+function Set-SessionPriority {
+    $chosen=@($review.Rows | Where-Object { $_.Box.IsChecked })
+    if (!$chosen.Count -or $review.Busy) {return}
+    if (!(Confirm "Lower normal CPU priority for $($chosen.Label -join ', ')? These apps may respond more slowly or drop audio. Use Restore priority or exit JCH normally to restore it." "Gaming session")) {return}
+    $changed=0
+    foreach ($app in $chosen) {
+        foreach ($item in $app.Members) {
+            try {
+                $target=Find-SessionProcess $item
+                if ($null -eq $target -or $target.PriorityClass -ne "Normal") {continue}
+                $target.PriorityClass="BelowNormal"
+                $priorityChanges[$item.Key]=$item
+                $changed++
+            } catch {continue}
+        }
+    }
+    Update-SessionButtons
+    Log "Lowered CPU priority for $changed processes. Existing non-normal priorities were left alone."
+}
+function Restore-SessionPriority {
+    foreach ($key in @($priorityChanges.Keys)) {
+        try {
+            $item=$priorityChanges[$key]
+            if (Get-Process -Id $item.Id -ErrorAction SilentlyContinue) {
+                $target=Find-SessionProcess $item
+                if ($null -ne $target -and $target.PriorityClass -eq "BelowNormal") { $target.PriorityClass="Normal" }
+            }
+            $priorityChanges.Remove($key)
+        } catch {continue}
+    }
+    Update-SessionButtons
+}
+$lowerBtn=New-Object Windows.Controls.Button
+$lowerBtn.Margin="8,0,0,0"; $lowerBtn.Content="Lower CPU priority"
+$lowerBtn.Add_Click({ Set-SessionPriority })
+$restoreBtn=New-Object Windows.Controls.Button
+$restoreBtn.Margin="8,0,0,0"
+$restoreBtn.Add_Click({ Restore-SessionPriority; Log "Priority restore finished. $($priorityChanges.Count) still pending." })
+[void]$sessionButtons.Children.Add($lowerBtn); [void]$sessionButtons.Children.Add($restoreBtn)
+$win.Add_Closing({ $sampleTimer.Stop(); Restore-SessionPriority })
+
+
+Update-SessionButtons
+Add-ActionCard $UI.PanelPerf "Windows gaming settings" "Check Game Mode, disable background recording if you never use clips, and review startup apps. On dual-GPU PCs, choose the high-performance GPU for your game. These shortcuts open Windows Settings." @(
+    @{Text="Game Mode"; Click={Start-Process 'ms-settings:gaming-gamemode'}},
+    @{Text="Captures"; Click={Start-Process 'ms-settings:gaming-gamedvr'}},
+    @{Text="Graphics"; Click={Start-Process 'ms-settings:display-advancedgraphics'}},
+    @{Text="Startup apps"; Click={Start-Process 'ms-settings:startupapps'}}
+)
+
+
+Add-Note $UI.PanelPerf "Advanced tools below can close apps forcibly and change system settings. Save your work first. Skip CPU tuning on laptops."
 Add-ActionCard $UI.PanelPerf "Max Performance Mode" "Ultimate Performance plan with the CPU kept at full speed and no core parking, gaming priority tweaks, GPU scheduling, Game Bar recording off, lower network delay, background apps closed and RAM cleaned. Windows will attempt to create a restore point." @(
     @{ Text = "Enable Max Performance"; Primary = $true; Click = {
         $msg = "Max Performance Mode will:`n`n- Switch to the Ultimate Performance power plan (skipped on laptops)`n- Turn on Game Mode`n- Set Windows visual effects to best performance`n- Turn off background apps and power throttling`n- Apply gaming CPU/GPU/network priority tweaks and GPU scheduling`n- Turn off Game Bar background recording and network delay (Nagle)`n- Keep the CPU at full speed with no core parking (desktops only; runs hotter)`n- Close known background apps (OneDrive, Teams, Widgets, etc.) and pause search indexing, Superfetch and telemetry until you restart`n- Clean RAM`n`nSave your work first. Windows will attempt to create a restore point. Continue?"
@@ -865,7 +1066,7 @@ Add-ActionCard $UI.PanelPerf "Game Boost" "Closes known background apps (OneDriv
     } },
     @{ Text = "End Game Boost"; Click = { Stop-GameBoost } }
 )
-Add-ActionCard $UI.PanelPerf "Memory" "Empties app working sets, flushes modified pages and purges the standby list, then shows how much memory was freed. Best used right before launching a game." @(
+Add-ActionCard $UI.PanelPerf "Memory" "Empties app working sets, flushes modified pages and purges the standby list, then shows how much memory was freed. Clearing cached data can cause stutters. Leave it alone during normal gameplay." @(
     @{ Text = "Clean RAM Now"; Primary = $true; Click = { Clean-Ram } }
 )
 Add-ActionCard $UI.PanelPerf "Power plans - not for laptops" "Ultimate Performance keeps the CPU responsive at all times. Balanced is the normal Windows default." @(
@@ -1034,7 +1235,7 @@ try {
 
 $timer = New-Object Windows.Threading.DispatcherTimer
 $timer.Interval = [TimeSpan]::FromSeconds(3)
-$timer.Add_Tick({ Update-Stats })
+$timer.Add_Tick({ if ($win.WindowState -ne "Minimized") { Update-Stats } })
 
 Show-Page "Tweaks"
 Update-Count
