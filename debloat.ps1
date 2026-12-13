@@ -1,4 +1,4 @@
-﻿
+
 Clear-Host
 
 Write-Host ""
@@ -13,9 +13,8 @@ Write-Host "       JCH TWEAKING SOFTWARE" -ForegroundColor White
 Write-Host "       Initialising..." -ForegroundColor DarkGray
 Write-Host ""
 
-Start-Sleep -Seconds 2
 
-$DefaultTheme = "Midnight Blue"   # Midnight Blue, Pure Black, Light, Hacker Green, Purple Haze, Crimson
+$DefaultTheme = "Volt"   # Midnight Blue, Pure Black, Light, Hacker Green, Purple Haze, Crimson
 $ErrorActionPreference = "Stop"
 
 # ---- Self-elevate to Administrator ----
@@ -122,7 +121,6 @@ SvcT S PhoneSvc "Phone Service - Phone Link calling features" Manual
 SvcT S WalletService "Wallet Service - Microsoft Wallet payments" Manual
 SvcT S SEMgrSvc "Payments and NFC Manager - tap-to-pay hardware" Manual
 SvcT S wisvc "Windows Insider Service - Insider preview builds" Manual
-SvcT S WpcMonSvc "Parental Controls - Microsoft Family monitoring" Manual
 
 $Tasks = @(
     @("\Microsoft\Windows\Application Experience\", "Microsoft Compatibility Appraiser"),
@@ -326,6 +324,8 @@ function Set-Pref($p, $on) {
 # ---- Themes (Bg window, Fg text, Accent highlights, Btn buttons, BtnHover active item, Panel cards+sidebar, Log log box) ----
 $ThemeKeys = "Bg", "Fg", "Accent", "Btn", "BtnHover", "Panel", "LogBg", "LogFg"
 $Themes = [ordered]@{
+    "Volt" = @{ Bg="#0D1014"; Fg="#F1F4F7"; Accent="#C0FA57"; Btn="#252B34"; BtnHover="#313B45"; Panel="#181D24"; LogBg="#11151B"; LogFg="#CED8E3" }
+    "Glacier" = @{ Bg="#07121D"; Fg="#E5F6FF"; Accent="#5BE5FF"; Btn="#163345"; BtnHover="#21516A"; Panel="#0E2132"; LogBg="#061019"; LogFg="#A4ECFF" }
     "Midnight Blue" = @{ Bg = "#0B1120"; Fg = "#E6EAF2"; Accent = "#4DA3FF"; Btn = "#1B2A47"; BtnHover = "#27406B"; Panel = "#121B2E"; LogBg = "#070B14"; LogFg = "#9FE8A8" }
     "Pure Black"    = @{ Bg = "#000000"; Fg = "#F2F2F2"; Accent = "#FFFFFF"; Btn = "#1E1E1E"; BtnHover = "#3A3A3A"; Panel = "#0F0F0F"; LogBg = "#080808"; LogFg = "#CCCCCC" }
     "Light"         = @{ Bg = "#EEF1F6"; Fg = "#1B1F2A"; Accent = "#0A63C9"; Btn = "#DDE3EE"; BtnHover = "#C5D1E8"; Panel = "#FFFFFF"; LogBg = "#FFFFFF"; LogFg = "#1B5E20" }
@@ -337,14 +337,14 @@ $ColorLabels = [ordered]@{
     Bg = "Window background"; Panel = "Cards & sidebar"; Fg = "Text"; Accent = "Highlights"
     Btn = "Buttons"; BtnHover = "Active menu item"; LogBg = "Log background"; LogFg = "Log text"
 }
-$RiskOf = @{ E = "Safe"; S = "Safe"; B = "Safe"; C = "Caution"; A = "Advanced" }
-$RiskColor = @{ Safe = "#3DDC84"; Caution = "#FFB020"; Advanced = "#FF5C5C" }
+$RiskOf = @{ E = "Standard"; S = "Service"; B = "Removal"; C = "Caution"; A = "Advanced" }
+$RiskColor = @{ Standard = "#65DCB5"; Service = "#86C7FF"; Removal = "#FFB020"; Caution = "#FFB020"; Advanced = "#FF5C5C" }
 
 # ---- GUI (all colours come from the brushes in Window.Resources, so themes switch live) ----
 $xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Gaming PC Debloater" Width="1200" Height="820" MinWidth="1000" MinHeight="640"
+        Title="JCH   /   Windows Tuning Studio" Width="1190" Height="810" UseLayoutRounding="True" MinWidth="1000" MinHeight="640"
         WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="13"
         Background="{DynamicResource BgBrush}" Foreground="{DynamicResource FgBrush}">
   <Window.Resources>
@@ -362,13 +362,13 @@ $xaml = @'
       <Setter Property="Foreground" Value="{DynamicResource FgBrush}"/>
       <Setter Property="BorderBrush" Value="Transparent"/>
       <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="Padding" Value="14,7"/>
+      <Setter Property="Padding" Value="13,8"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
             <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
               <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
@@ -387,7 +387,7 @@ $xaml = @'
     <Style x:Key="Nav" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="HorizontalContentAlignment" Value="Left"/>
-      <Setter Property="Padding" Value="16,11"/>
+      <Setter Property="Padding" Value="14,12"/>
       <Setter Property="Margin" Value="0,2"/>
       <Setter Property="FontSize" Value="14"/>
     </Style>
@@ -410,7 +410,7 @@ $xaml = @'
               <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
               <Border x:Name="Box" Width="18" Height="18" CornerRadius="4" BorderThickness="1.5" VerticalAlignment="Top" Margin="0,1,0,0"
                       BorderBrush="{DynamicResource AccentBrush}" Background="Transparent">
-                <TextBlock x:Name="Tick" Text="&#x2713;" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"
+                <TextBlock x:Name="Tick" FontFamily="Segoe MDL2 Assets" Text="&#xE73E;" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"
                            Foreground="{DynamicResource BgBrush}" Visibility="Collapsed"/>
               </Border>
               <ContentPresenter Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center"/>
@@ -451,54 +451,108 @@ $xaml = @'
         </Setter.Value>
       </Setter>
     </Style>
+    <Style TargetType="ScrollBar">
+      <Setter Property="Width" Value="9"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
+        <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="Vertical">
+          <Track.DecreaseRepeatButton><RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0"/></Track.DecreaseRepeatButton>
+          <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="{DynamicResource BtnHoverBrush}" CornerRadius="4" Margin="1,0"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+          <Track.IncreaseRepeatButton><RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0"/></Track.IncreaseRepeatButton>
+        </Track>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="Kicker" TargetType="TextBlock"><Setter Property="FontSize" Value="11"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="Opacity" Value=".68"/></Style>
   </Window.Resources>
 
   <Grid>
-    <Grid.ColumnDefinitions><ColumnDefinition Width="220"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-
-    <Border Grid.Column="0" Background="{DynamicResource PanelBrush}">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="212"/><ColumnDefinition/></Grid.ColumnDefinitions>
+    <Border Background="{DynamicResource PanelBrush}" Padding="14,22,14,16">
       <DockPanel>
-        <StackPanel DockPanel.Dock="Top" Margin="22,26,22,18">
-          <TextBlock Text="GAMING PC" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"/>
-          <TextBlock Text="Debloater" FontSize="28" FontWeight="Bold"/>
+        <StackPanel DockPanel.Dock="Top">
+          <StackPanel Orientation="Horizontal" Margin="10,0,0,0">
+            <Path Fill="{DynamicResource AccentBrush}" Data="M0,29 L13,2 H23 L10,29 Z M15,29 L28,2 H38 L25,29 Z" VerticalAlignment="Center"/>
+            <TextBlock Text="JCH" FontSize="29" FontWeight="Black" Margin="10,0"/>
+          </StackPanel>
+          <TextBlock Text="TUNING STUDIO" Margin="12,1,0,28" Style="{StaticResource Kicker}"/>
+          <StackPanel Name="NavPanel"/>
         </StackPanel>
-        <StackPanel DockPanel.Dock="Bottom" Margin="22,10,22,20">
-          <TextBlock Text="Running as Administrator" FontSize="11" Foreground="#3DDC84"/>
-          <TextBlock Text="v2.0" FontSize="11" Opacity="0.6"/>
+        <StackPanel DockPanel.Dock="Bottom">
+          <TextBlock Text="WINDOWS TOOLS" Style="{StaticResource Kicker}" Margin="12,0,0,9"/>
+          <Button Name="BtnRestore" Style="{StaticResource Nav}" Content="Restore points" FontSize="13" Padding="12,7"/>
+          <Button Name="BtnStartup" Style="{StaticResource Nav}" Content="Startup apps" FontSize="13" Padding="12,7"/>
+          <Button Name="BtnExplorer" Style="{StaticResource Nav}" Content="Restart Explorer" FontSize="13" Padding="12,7"/>
+          <Border BorderBrush="{DynamicResource BtnHoverBrush}" BorderThickness="0,1,0,0" Margin="10,12,10,0" Padding="0,14,0,0">
+            <TextBlock FontSize="12"><Run Foreground="{DynamicResource AccentBrush}" Text="●  "/>Administrator</TextBlock>
+          </Border>
         </StackPanel>
-        <StackPanel Name="NavPanel" Margin="10,4"/>
+        <Grid/>
       </DockPanel>
     </Border>
-
-    <Grid Grid.Column="1" Margin="22,18,22,14">
-      <Grid.RowDefinitions>
-        <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="120"/><RowDefinition Height="Auto"/>
-      </Grid.RowDefinitions>
-
-      <Border Grid.Row="0" CornerRadius="8" Padding="16,12" Margin="0,0,0,12" Background="{DynamicResource PanelBrush}">
-        <Grid>
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-          <TextBlock Name="SysInfo" VerticalAlignment="Center" TextWrapping="Wrap" LineHeight="20"/>
-          <StackPanel Grid.Column="1" Margin="20,0,0,0" Width="170">
-            <TextBlock Name="CpuText" Text="CPU" FontSize="12"/>
-            <ProgressBar Name="CpuBar" Height="8" Margin="0,5,0,0" Minimum="0" Maximum="100" BorderThickness="0"
-                         Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource BtnBrush}"/>
-          </StackPanel>
-          <StackPanel Grid.Column="2" Margin="20,0,0,0" Width="200">
-            <TextBlock Name="RamText" Text="RAM" FontSize="12"/>
-            <ProgressBar Name="RamBar" Height="8" Margin="0,5,0,0" Minimum="0" Maximum="100" BorderThickness="0"
-                         Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource BtnBrush}"/>
+    <Grid Grid.Column="1" Margin="24,22,24,16">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <Border Background="{DynamicResource PanelBrush}" CornerRadius="15" Margin="0,0,0,15">
+        <Grid Height="122">
+          <Viewbox Stretch="Fill" Margin="172,0,255,0" Opacity=".85">
+            <Viewbox.OpacityMask><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#00000000" Offset="0"/><GradientStop Color="Black" Offset=".29"/><GradientStop Color="Black" Offset=".85"/><GradientStop Color="#00000000" Offset="1"/></LinearGradientBrush></Viewbox.OpacityMask>
+            <Canvas Width="530" Height="122" ClipToBounds="True"><Path Stroke="{DynamicResource AccentBrush}" Opacity="0.15" StrokeThickness="1.2" Data="M0,95 C120,110 130,-45 260,65 S415,-25 530,20"/>
+            <Path Stroke="{DynamicResource AccentBrush}" Opacity="0.17" StrokeThickness="1.2" Data="M0,97 C120,105 130,-38 260,67 S415,-20 530,24"/>
+            <Path Stroke="{DynamicResource AccentBrush}" Opacity="0.19" StrokeThickness="1.2" Data="M0,99 C120,100 130,-31 260,69 S415,-15 530,28"/>
+            <Path Stroke="{DynamicResource AccentBrush}" Opacity="0.21" StrokeThickness="1.2" Data="M0,101 C120,95 130,-24 260,71 S415,-10 530,32"/>
+            <Path Stroke="{DynamicResource AccentBrush}" Opacity="0.23" StrokeThickness="1.2" Data="M0,103 C120,90 130,-17 260,73 S415,-5 530,36"/>
+            <Path Stroke="{DynamicResource AccentBrush}" Opacity="0.26" StrokeThickness="1.2" Data="M0,105 C120,85 130,-10 260,75 S415,0 530,40"/>
+            <Path Stroke="{DynamicResource AccentBrush}" Opacity="0.28" StrokeThickness="1.2" Data="M0,107 C120,80 130,-3 260,77 S415,5 530,44"/>
+            <Path Stroke="{DynamicResource AccentBrush}" Opacity="0.30" StrokeThickness="1.2" Data="M0,109 C120,75 130,4 260,79 S415,10 530,48"/>
+            <Path Stroke="{DynamicResource AccentBrush}" Opacity="0.32" StrokeThickness="1.2" Data="M0,111 C120,70 130,11 260,81 S415,15 530,52"/>
+            <Path Stroke="{DynamicResource AccentBrush}" Opacity="0.34" StrokeThickness="1.2" Data="M0,113 C120,65 130,18 260,83 S415,20 530,56"/>
+            <Path Stroke="{DynamicResource AccentBrush}" Opacity="0.36" StrokeThickness="1.2" Data="M0,115 C120,60 130,25 260,85 S415,25 530,60"/>
+            <Path Stroke="{DynamicResource AccentBrush}" Opacity="0.38" StrokeThickness="1.2" Data="M0,117 C120,55 130,32 260,87 S415,30 530,64"/>
+            <Path Stroke="{DynamicResource AccentBrush}" Opacity="0.40" StrokeThickness="1.2" Data="M0,119 C120,50 130,39 260,89 S415,35 530,68"/>
+            <Path Stroke="{DynamicResource AccentBrush}" Opacity="0.42" StrokeThickness="1.2" Data="M0,121 C120,45 130,46 260,91 S415,40 530,72"/>
+            <Path Stroke="{DynamicResource AccentBrush}" Opacity="0.44" StrokeThickness="1.2" Data="M0,123 C120,40 130,53 260,93 S415,45 530,76"/>
+            <Path Stroke="{DynamicResource AccentBrush}" Opacity="0.46" StrokeThickness="1.2" Data="M0,125 C120,35 130,60 260,95 S415,50 530,80"/>
+            <Path Stroke="{DynamicResource AccentBrush}" Opacity="0.49" StrokeThickness="1.2" Data="M0,127 C120,30 130,67 260,97 S415,55 530,84"/>
+            <Path Stroke="{DynamicResource AccentBrush}" Opacity="0.51" StrokeThickness="1.2" Data="M0,129 C120,25 130,74 260,99 S415,60 530,88"/>
+            <Path Stroke="{DynamicResource AccentBrush}" Opacity="0.53" StrokeThickness="1.2" Data="M0,131 C120,20 130,81 260,101 S415,65 530,92"/>
+            <Path Stroke="{DynamicResource AccentBrush}" Opacity="0.55" StrokeThickness="1.2" Data="M0,133 C120,15 130,88 260,103 S415,70 530,96"/>
+            <Path Stroke="{DynamicResource AccentBrush}" Opacity="0.57" StrokeThickness="1.2" Data="M0,135 C120,10 130,95 260,105 S415,75 530,100"/>
+            <Path Stroke="{DynamicResource AccentBrush}" Opacity="0.59" StrokeThickness="1.2" Data="M0,137 C120,5 130,102 260,107 S415,80 530,104"/>
+            <Path Stroke="{DynamicResource AccentBrush}" Opacity="0.61" StrokeThickness="1.2" Data="M0,139 C120,0 130,109 260,109 S415,85 530,108"/></Canvas></Viewbox>
+          <Border HorizontalAlignment="Right" Width="248" Padding="18,0" CornerRadius="12" Margin="0,9,9,9" Background="{DynamicResource BgBrush}">
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Name="CpuText" Text="CPU   —" FontSize="12" FontWeight="SemiBold"/>
+              <ProgressBar Name="CpuBar" Height="5" Margin="0,7,0,12" BorderThickness="0" Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource BtnBrush}"/>
+              <TextBlock Name="RamText" Text="RAM   —" FontSize="12" FontWeight="SemiBold"/>
+              <ProgressBar Name="RamBar" Height="5" Margin="0,7,0,0" BorderThickness="0" Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource BtnBrush}"/>
+            </StackPanel>
+          </Border>
+          <StackPanel Margin="21,0,265,0" VerticalAlignment="Center" HorizontalAlignment="Left">
+            <TextBlock Name="PageIndex" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" FontSize="11"/>
+            <TextBlock Name="PageTitle" FontWeight="Bold" FontSize="32" Margin="0,2,0,7"/>
+            <Border Background="{DynamicResource PanelBrush}" CornerRadius="4" Padding="0,2,5,2">
+              <TextBlock Name="SysInfo" FontSize="12" Opacity=".82" TextTrimming="CharacterEllipsis"/>
+            </Border>
           </StackPanel>
         </Grid>
       </Border>
-
       <Grid Grid.Row="1">
-        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-        <DockPanel Name="SearchBar" Grid.Row="0" Margin="0,0,0,10">
-          <TextBlock Text="Search" VerticalAlignment="Center" Margin="0,0,10,0" Opacity="0.7"/>
-          <TextBox Name="Search"/>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+        <DockPanel Name="SearchBar" Margin="0,0,0,14">
+          <Button DockPanel.Dock="Right" Name="BtnNone" Content="Clear" Margin="7,0,0,0" ToolTip="Clear selections on both pages"/>
+          <Button DockPanel.Dock="Right" Name="BtnGame" Content="Gaming preset" Margin="7,0,0,0"/>
+          <Button DockPanel.Dock="Right" Name="BtnRec" Content="Recommended" Margin="12,0,0,0"/>
+          <CheckBox DockPanel.Dock="Right" Name="Only" VerticalAlignment="Center" Margin="12,0,0,0" Content="Selected only"/>
+          <Border Background="{DynamicResource BtnBrush}" CornerRadius="8" Padding="12,0">
+            <DockPanel>
+              <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE721;" VerticalAlignment="Center" Margin="0,0,6,0"/>
+              <Grid>
+                <TextBlock Name="Hint" Text="Search tweaks" VerticalAlignment="Center" Margin="6,0" Opacity=".6" IsHitTestVisible="False"/>
+                <TextBox Name="Search" Background="Transparent" BorderThickness="0" VerticalContentAlignment="Center"/>
+              </Grid>
+            </DockPanel>
+          </Border>
         </DockPanel>
         <Grid Grid.Row="1">
+          <TextBlock Name="Empty" Text="No matches. Try a different search or filter." Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"/>
           <ScrollViewer Name="PageTweaks" VerticalScrollBarVisibility="Auto"><StackPanel Name="PanelTweaks" Margin="0,0,10,0"/></ScrollViewer>
           <ScrollViewer Name="PageServices" VerticalScrollBarVisibility="Auto" Visibility="Collapsed"><StackPanel Name="PanelServices" Margin="0,0,10,0"/></ScrollViewer>
           <ScrollViewer Name="PagePerf" VerticalScrollBarVisibility="Auto" Visibility="Collapsed"><StackPanel Name="PanelPerf" Margin="0,0,10,0"/></ScrollViewer>
@@ -507,23 +561,21 @@ $xaml = @'
         </Grid>
       </Grid>
 
-      <ProgressBar Name="Prog" Grid.Row="2" Height="4" Margin="0,10,0,8" Minimum="0" Maximum="100" BorderThickness="0"
-                   Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource BtnBrush}"/>
-      <TextBox Name="LogBox" Grid.Row="3" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontFamily="Consolas"
-               Background="{DynamicResource LogBgBrush}" Foreground="{DynamicResource LogFgBrush}" BorderBrush="{DynamicResource BtnBrush}"/>
-      <DockPanel Grid.Row="4" Margin="0,10,0,0">
-        <TextBlock Name="SelCount" DockPanel.Dock="Right" VerticalAlignment="Center" Opacity="0.8" Text="0 selected"/>
-        <WrapPanel>
-          <Button Name="BtnRun" Style="{StaticResource Primary}" Content="Run Selected" Margin="0,0,8,6"/>
-          <Button Name="BtnUndo" Content="Undo Selected" Margin="0,0,8,6"/>
-          <Button Name="BtnRec" Content="Recommended" Margin="0,0,8,6"/>
-          <Button Name="BtnGame" Content="Gaming Preset" Margin="0,0,8,6"/>
-          <Button Name="BtnNone" Content="Select None" Margin="0,0,8,6"/>
-          <Button Name="BtnRestore" Content="Restore Points" Margin="0,0,8,6"/>
-          <Button Name="BtnStartup" Content="Startup Apps" Margin="0,0,8,6"/>
-          <Button Name="BtnExplorer" Content="Restart Explorer" Margin="0,0,8,6"/>
-          <Button Name="BtnCopyLog" Content="Copy Log" Margin="0,0,8,6"/>
-        </WrapPanel>
+      <ProgressBar Name="Prog" Grid.Row="2" Height="3" Margin="0,12,0,10" BorderThickness="0" Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource BtnBrush}"/>
+      <Border Grid.Row="3" Background="{DynamicResource LogBgBrush}" CornerRadius="10" Padding="12,6">
+        <StackPanel>
+          <DockPanel>
+            <Button Name="BtnCopyLog" DockPanel.Dock="Right" Content="Copy log" Padding="10,4" FontSize="12"/>
+            <Button Name="Activity" DockPanel.Dock="Left" Content="＋  Activity" Background="Transparent" FontWeight="SemiBold" Padding="0,4,12,4"/>
+            <TextBlock Name="LastEvent" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Opacity=".75" FontSize="12" Margin="0,0,10,0"/>
+          </DockPanel>
+          <TextBox Name="LogBox" Height="88" Visibility="Collapsed" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" Background="{DynamicResource LogBgBrush}" Foreground="{DynamicResource LogFgBrush}" BorderThickness="0"/>
+        </StackPanel>
+      </Border>
+      <DockPanel Grid.Row="4" Margin="0,14,0,0">
+        <Button DockPanel.Dock="Right" Name="BtnRun" Content="Run selected   →" Padding="21,11" Style="{StaticResource Primary}"/>
+        <Button DockPanel.Dock="Right" Name="BtnUndo" Content="Undo selected" Margin="0,0,10,0" Padding="17,11"/>
+        <TextBlock Name="SelCount" VerticalAlignment="Center" FontWeight="SemiBold"/>
       </DockPanel>
     </Grid>
   </Grid>
@@ -531,7 +583,7 @@ $xaml = @'
 '@
 $win = [Windows.Markup.XamlReader]::Parse($xaml)
 $UI = @{}
-foreach ($n in "NavPanel", "SysInfo", "CpuText", "CpuBar", "RamText", "RamBar", "SearchBar", "Search", "PanelTweaks", "PanelServices", "PanelPerf", "PanelPrefs", "PanelLook",
+foreach ($n in "Only","Hint","Empty","PageTitle","PageIndex","Activity","LastEvent","NavPanel", "SysInfo", "CpuText", "CpuBar", "RamText", "RamBar", "SearchBar", "Search", "PanelTweaks", "PanelServices", "PanelPerf", "PanelPrefs", "PanelLook",
     "PageTweaks", "PageServices", "PagePerf", "PagePrefs", "PageLook", "Prog", "LogBox", "SelCount", "BtnRun", "BtnUndo", "BtnRec", "BtnGame", "BtnNone", "BtnRestore", "BtnStartup", "BtnExplorer", "BtnCopyLog") {
     $UI[$n] = $win.FindName($n)
 }
@@ -540,8 +592,15 @@ $global:Syncing = $false
 
 # ---- UI helpers ----
 function Brush($hex) { (New-Object Windows.Media.BrushConverter).ConvertFromString($hex) }
+$UI.Activity.Add_Click({
+    $open = $UI.LogBox.Visibility -eq "Visible"
+    $UI.LogBox.Visibility = if ($open) {"Collapsed"} else {"Visible"}
+    $UI.Activity.Content = if ($open) {"＋  Activity"} else {"−  Activity"}
+    $UI.LogBox.ScrollToEnd()
+})
 function Log($m) {
-    $UI.LogBox.AppendText("$m`r`n"); $UI.LogBox.ScrollToEnd()
+    $UI.LastEvent.Text = $m
+    $UI.LogBox.AppendText("$(Get-Date -Format HH:mm:ss)   $m`r`n"); $UI.LogBox.ScrollToEnd()
     $win.Dispatcher.Invoke([Action] {}, [Windows.Threading.DispatcherPriority]::Background)
 }
 function Set-Progress($v) {
@@ -565,7 +624,7 @@ function New-Label($text) {
 }
 function New-Card {
     $b = New-Object Windows.Controls.Border
-    $b.CornerRadius = New-Object Windows.CornerRadius(8)
+    $b.CornerRadius = New-Object Windows.CornerRadius(11)
     $b.Padding = "14,10"; $b.Margin = "0,0,0,6"
     $b.SetResourceReference([Windows.Controls.Border]::BackgroundProperty, "PanelBrush")
     $b
@@ -603,7 +662,13 @@ function Add-ActionCard($panel, $title, $desc, $buttons) {
 # ---- Actions ----
 function Update-Count {
     $n = @($Tweaks | ? { $_.Box.IsChecked }).Count
-    $UI.SelCount.Text = "$n selected"
+    $services = @($Tweaks | Where-Object { $_.Box.IsChecked -and $_.Cat -in "S","C" }).Count
+    $UI.SelCount.Text = "$n selected     /     $($n-$services) tweaks   ·   $services services"
+    foreach ($button in $UI.BtnRun,$UI.BtnUndo) {
+        $button.IsEnabled = $n -gt 0
+        $button.Opacity = if ($n) {1} else {.55}
+    }
+    Apply-Filter
 }
 function New-Restore {
     Log "Creating restore point..."
@@ -681,18 +746,34 @@ function Update-Stats {
 # ---- Navigation ----
 $PageDefs = [ordered]@{ "Tweaks" = "PageTweaks"; "Services" = "PageServices"; "Performance" = "PagePerf"; "Preferences" = "PagePrefs"; "Appearance" = "PageLook" }
 $NavButtons = @{}
+$icons = @(0xE713,0xE912,0xE945,0xE9E9,0xE790)
 function Show-Page($title) {
+    $UI.PageTitle.Text = $title
+    $UI.PageIndex.Text = "WORKSPACE    /    0$([array]::IndexOf(@($PageDefs.Keys),$title)+1)"
+    $UI.Hint.Text = "Search " + $title.ToLower()
+    $UI.Search.Clear()
     foreach ($k in $PageDefs.Keys) {
         $on = ($k -eq $title)
         $UI[$PageDefs[$k]].Visibility = if ($on) { "Visible" } else { "Collapsed" }
         if ($on) { $NavButtons[$k].SetResourceReference([Windows.Controls.Control]::BackgroundProperty, "BtnHoverBrush") }
         else { $NavButtons[$k].Background = [Windows.Media.Brushes]::Transparent }
     }
+    $UI[$PageDefs[$title]].ScrollToTop()
+    $UI.Empty.Visibility = "Collapsed"
+    if ($title -in "Tweaks","Services") { Apply-Filter }
     $UI.SearchBar.Visibility = if (@("Tweaks", "Services") -contains $title) { "Visible" } else { "Collapsed" }
 }
 foreach ($k in $PageDefs.Keys) {
     $b = New-Object Windows.Controls.Button
-    $b.Style = $win.FindResource("Nav"); $b.Content = $k; $b.Tag = $k
+    $b.Style = $win.FindResource("Nav"); $b.Tag = $k
+    $line = New-Object Windows.Controls.StackPanel
+    $line.Orientation = "Horizontal"
+    $glyph = New-Label ([string][char]$icons[$NavButtons.Count])
+    $glyph.FontFamily = "Segoe MDL2 Assets"; $glyph.FontSize = 16; $glyph.Width = 32
+    $glyph.SetResourceReference([Windows.Controls.TextBlock]::ForegroundProperty,"AccentBrush")
+    [void]$line.Children.Add($glyph)
+    [void]$line.Children.Add((New-Label $k))
+    $b.Content = $line
     $b.Add_Click({ param($s, $e) Show-Page $s.Tag })
     $NavButtons[$k] = $b
     $UI.NavPanel.Children.Add($b) | Out-Null
@@ -704,18 +785,18 @@ $Sections = @(
     @{ Cat = "E"; Panel = "PanelTweaks"; Title = "Essential tweaks" },
     @{ Cat = "B"; Panel = "PanelTweaks"; Title = "Bloatware removal" },
     @{ Cat = "A"; Panel = "PanelTweaks"; Title = "Advanced tweaks - read each label" },
-    @{ Cat = "S"; Panel = "PanelServices"; Title = "Safe to disable" },
+    @{ Cat = "S"; Panel = "PanelServices"; Title = "Optional services" },
     @{ Cat = "C"; Panel = "PanelServices"; Title = "Only if you don't use them" }
 )
-Add-Note $UI.PanelTweaks "Tick what you want and press Run Selected. A restore point is created first, and Undo Selected reverses most tweaks."
-Add-Note $UI.PanelServices "Every item says what it turns off. Undo restores the Windows default. Xbox, networking, audio, Windows Update and Defender are never touched."
+Add-Note $UI.PanelTweaks "Presets replace selections on both pages. Review before running. Some changes cannot be undone."
+Add-Note $UI.PanelServices "Select only services you do not use. Run selected also includes checked items on the Tweaks page."
 foreach ($sec in $Sections) {
     $panel = $UI[$sec.Panel]
     $Headers[$sec.Cat] = Add-Header $panel $sec.Title
     foreach ($t in ($Tweaks | ? Cat -eq $sec.Cat)) {
         $risk = $RiskOf[$t.Cat]
         $card = New-Card
-        $card.Padding = "12,8"; $card.Margin = "0,0,0,4"
+        $card.Padding = "15,12"; $card.Margin = "0,0,0,6"
         $dp = New-Object Windows.Controls.DockPanel
         $badge = New-Object Windows.Controls.TextBlock
         $badge.Text = $risk.ToUpper(); $badge.FontSize = 10; $badge.FontWeight = "Bold"
@@ -724,6 +805,7 @@ foreach ($sec in $Sections) {
         $cb = New-Object Windows.Controls.CheckBox
         $cb.Content = New-Label $t.Name
         $cb.Add_Click({ Update-Count })
+        $card.BorderThickness = "1"
         $dp.Children.Add($badge) | Out-Null; $dp.Children.Add($cb) | Out-Null
         $card.Child = $dp
         $panel.Children.Add($card) | Out-Null
@@ -733,21 +815,28 @@ foreach ($sec in $Sections) {
 }
 function Apply-Filter {
     $q = $UI.Search.Text.Trim().ToLower()
+    $UI.Hint.Visibility = if ($UI.Search.Text.Length) {"Collapsed"} else {"Visible"}
+    $shown = 0
     foreach ($t in $Tweaks) {
-        $t.Row.Visibility = if (-not $q -or $t.Name.ToLower().Contains($q)) { "Visible" } else { "Collapsed" }
+        if ($t.Box.IsChecked) { $t.Row.SetResourceReference([Windows.Controls.Border]::BorderBrushProperty,"AccentBrush") }
+        else { $t.Row.BorderBrush = [Windows.Media.Brushes]::Transparent }
+        $t.Row.Visibility = if ((-not $UI.Only.IsChecked -or $t.Box.IsChecked) -and (-not $q -or $t.Name.ToLower().Contains($q))) { "Visible" } else { "Collapsed" }
     }
     foreach ($c in $Headers.Keys) {
         $any = @($Tweaks | ? { $_.Cat -eq $c -and $_.Row.Visibility -eq "Visible" }).Count
+        if (($UI.PageTitle.Text -eq "Services") -eq ($c -in "S","C")) { $shown += $any }
         $Headers[$c].Visibility = if ($any -gt 0) { "Visible" } else { "Collapsed" }
     }
+    $UI.Empty.Visibility = if ($shown -or $UI.PageTitle.Text -notin "Tweaks","Services") {"Collapsed"} else {"Visible"}
 }
+$UI.Only.Add_Click({ Apply-Filter })
 $UI.Search.Add_TextChanged({ Apply-Filter })
 
 # ---- Performance page ----
 Add-Note $UI.PanelPerf "One-click tools for gaming. Laptops: skip the Ultimate Performance and CPU options, they drain the battery and run hot."
-Add-ActionCard $UI.PanelPerf "Max Performance Mode" "Ultimate Performance plan with the CPU kept at full speed and no core parking, gaming priority tweaks, GPU scheduling, Game Bar recording off, lower network delay, background apps closed and RAM cleaned. A restore point is created first." @(
+Add-ActionCard $UI.PanelPerf "Max Performance Mode" "Ultimate Performance plan with the CPU kept at full speed and no core parking, gaming priority tweaks, GPU scheduling, Game Bar recording off, lower network delay, background apps closed and RAM cleaned. Windows will attempt to create a restore point." @(
     @{ Text = "Enable Max Performance"; Primary = $true; Click = {
-        $msg = "Max Performance Mode will:`n`n- Switch to the Ultimate Performance power plan (skipped on laptops)`n- Turn on Game Mode`n- Set Windows visual effects to best performance`n- Turn off background apps and power throttling`n- Apply gaming CPU/GPU/network priority tweaks and GPU scheduling`n- Turn off Game Bar background recording and network delay (Nagle)`n- Keep the CPU at full speed with no core parking (desktops only; runs hotter)`n- Close known background apps (OneDrive, Teams, Widgets, etc.) and pause search indexing, Superfetch and telemetry until you restart`n- Clean RAM`n`nSave your work first. A restore point is created first. Continue?"
+        $msg = "Max Performance Mode will:`n`n- Switch to the Ultimate Performance power plan (skipped on laptops)`n- Turn on Game Mode`n- Set Windows visual effects to best performance`n- Turn off background apps and power throttling`n- Apply gaming CPU/GPU/network priority tweaks and GPU scheduling`n- Turn off Game Bar background recording and network delay (Nagle)`n- Keep the CPU at full speed with no core parking (desktops only; runs hotter)`n- Close known background apps (OneDrive, Teams, Widgets, etc.) and pause search indexing, Superfetch and telemetry until you restart`n- Clean RAM`n`nSave your work first. Windows will attempt to create a restore point. Continue?"
         if (-not (Confirm $msg "Max Performance Mode")) { return }
         New-Restore
         $set = @($Tweaks | ? { $_.Name -in $MaxSet }); $i = 0
@@ -814,10 +903,10 @@ Add-ActionCard $UI.PanelPrefs "O&O ShutUp10++" "Review Windows privacy settings 
     }
 } }
 )
-Add-Note $UI.PanelPrefs "These apply the moment you flip them. Some (file extensions, hidden files, taskbar) need Restart Explorer to show."
+Add-Note $UI.PanelPrefs "Switches apply the moment you flip them. Some (file extensions, hidden files, taskbar) need Restart Explorer to show."
 foreach ($p in $Prefs) {
     $card = New-Card
-    $card.Padding = "14,9"; $card.Margin = "0,0,0,4"
+    $card.Padding = "15,12"; $card.Margin = "0,0,0,6"
     $cb = New-Object Windows.Controls.CheckBox
     $cb.Style = $win.FindResource("Switch")
     $cb.Content = New-Label $p.N
@@ -839,6 +928,7 @@ $themeCard = New-Card
 $themeRow = New-Object Windows.Controls.WrapPanel
 foreach ($n in $Themes.Keys) {
     $b = New-Object Windows.Controls.Button
+    $b.BorderBrush = Brush $Themes[$n].Accent; $b.BorderThickness = "1,1,1,3"
     $b.Content = $n; $b.Tag = $n; $b.Margin = "0,0,8,6"
     $b.Add_Click({ param($s, $e) Set-Theme $s.Tag })
     $themeRow.Children.Add($b) | Out-Null
@@ -890,7 +980,7 @@ $UI.BtnRun.Add_Click({
     $risky = @($sel | ? { @("C", "A") -contains $_.Cat }).Count
     $msg = "Apply $($sel.Count) selected tweak(s)?"
     if ($risky) { $msg += "`n`n$risky of them are marked CAUTION or ADVANCED, so read their labels first." }
-    $msg += "`n`nA restore point is created first."
+    $msg += "`n`nWindows will attempt to create a restore point."
     if (-not (Confirm $msg "Run Selected")) { return }
     New-Restore
     $i = 0; $failed = 0
@@ -919,16 +1009,16 @@ $UI.BtnUndo.Add_Click({
 })
 $UI.BtnRec.Add_Click({
     $Tweaks | % { $_.Box.IsChecked = ((@("E", "S") -contains $_.Cat) -and ($_.Name -notmatch "Disk Cleanup")) }
-    Update-Count; Log "Selected the recommended safe set."
+    Update-Count; Log "Recommended preset selected. Review both pages before running."
 })
 $UI.BtnGame.Add_Click({
     $Tweaks | % { $_.Box.IsChecked = (((@("E", "S") -contains $_.Cat) -and ($_.Name -notmatch "Disk Cleanup")) -or ($MaxSet -contains $_.Name)) }
-    Update-Count; Log "Selected the gaming preset (safe set plus the Max Performance tweaks)."
+    Update-Count; Log "Gaming preset selected. Review advanced items before running."
 })
 $UI.BtnNone.Add_Click({ $Tweaks | % { $_.Box.IsChecked = $false }; Update-Count })
 $UI.BtnRestore.Add_Click({ Start-Process rstrui.exe })
 $UI.BtnStartup.Add_Click({ Start-Process "ms-settings:startupapps" })
-$UI.BtnExplorer.Add_Click({ Stop-Process -Name explorer -Force; Log "Explorer restarted." })
+$UI.BtnExplorer.Add_Click({ if (-not (Confirm "Restart Windows Explorer? Open folder windows may close." "Restart Explorer")) { return }; Stop-Process -Name explorer -Force; Log "Explorer restarted." })
 $UI.BtnCopyLog.Add_Click({ [Windows.Clipboard]::SetText($UI.LogBox.Text); Log "Log copied to clipboard." })
 
 # ---- Start up ----
@@ -938,7 +1028,8 @@ try {
     if (-not $gpuName) { $gpuName = "Unknown GPU" }
     $osName = (Get-CimInstance Win32_OperatingSystem).Caption
     $kind = if (Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue) { "Laptop" } else { "Desktop" }
-    $UI.SysInfo.Text = "$($cpuInfo.Name.Trim())`n$gpuName  |  $osName  |  $kind"
+    $UI.SysInfo.Text = "$($osName -replace '^Microsoft ','')   ·   $kind"
+    $UI.SysInfo.ToolTip = "$($cpuInfo.Name.Trim())`n$gpuName`n$osName"
 } catch { $UI.SysInfo.Text = "System information unavailable" }
 
 $timer = New-Object Windows.Threading.DispatcherTimer
@@ -946,8 +1037,11 @@ $timer.Interval = [TimeSpan]::FromSeconds(3)
 $timer.Add_Tick({ Update-Stats })
 
 Show-Page "Tweaks"
+Update-Count
 Set-Theme $DefaultTheme -quiet
 Update-Stats
 $timer.Start()
-Log "Ready. Pick tweaks, or use Recommended / Gaming Preset, then press Run Selected. A restore point is created first."
+Log "Ready. Select items individually or start with a preset."
+$win.MaxHeight = [Windows.SystemParameters]::WorkArea.Height
+$win.MaxWidth = [Windows.SystemParameters]::WorkArea.Width
 $win.ShowDialog() | Out-Null
