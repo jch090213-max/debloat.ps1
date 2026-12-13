@@ -1,21 +1,20 @@
 
 Clear-Host
 
-$logo = @'
-     ██╗ ██████╗██╗  ██╗
-     ██║██╔════╝██║  ██║
-     ██║██║     ███████║
-██   ██║██║     ██╔══██║
-╚█████╔╝╚██████╗██║  ██║
- ╚════╝  ╚═════╝╚═╝  ╚═╝
-'@
-
-Write-Host $logo -ForegroundColor Cyan
+Write-Host ""
+Write-Host "       ██╗ ██████╗██╗  ██╗" -ForegroundColor Cyan
+Write-Host "       ██║██╔════╝██║  ██║" -ForegroundColor Cyan
+Write-Host "       ██║██║     ███████║" -ForegroundColor Cyan
+Write-Host "  ██   ██║██║     ██╔══██║" -ForegroundColor Cyan
+Write-Host "  ╚█████╔╝╚██████╗██║  ██║" -ForegroundColor Cyan
+Write-Host "   ╚════╝  ╚═════╝╚═╝  ╚═╝" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "       JCH TWEAKING SOFTWARE" -ForegroundColor White
 Write-Host "       Initialising..." -ForegroundColor DarkGray
+Write-Host ""
 
 Start-Sleep -Seconds 2
+
 
 $ScriptUrl = "https://raw.githubusercontent.com/jch090213-max/debloat.ps1/main/debloat.ps1"
 $DefaultTheme = "Midnight Blue"   # Midnight Blue, Pure Black, Light, Hacker Green, Purple Haze, Crimson
